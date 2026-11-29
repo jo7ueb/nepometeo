@@ -1,6 +1,6 @@
 # nepometeo
 
-エージェント駆動開発への投資を、成果・品質・金銭コスト・人間時間の4軸で週次評価する測定パイプライン。
+エージェント駆動開発の経営計器。成果・品質・金銭コスト・人間時間を観測し、金銭的投資効果・資源利用効率・人間の生産性・開発能力の向上を評価する。
 測定自体もAI協働とし、人間は対象期間の決定、実データの用意、スポットチェック、公開承認を担当する。
 
 | データ源 | 主な観測 |
@@ -12,15 +12,28 @@
 | ChatGPT export | 会話ターン・ツール利用の証拠 |
 
 実費・計算資源等価費用・人間時間は区別する。
-成果・品質・コストの指標と帰属分類の具体的な定義は #3〜#10 で実装する。
+実装は M0 PoC → M1 MVP → M2 Beta → M3 Stable → M4 Advanced の順に進める。
 欠測をゼロや実測扱いにしない。
 
 ## データの扱い
 
-raw/ → data/anonymized/（非公開・突合用） → data/published/（公開承認済み集計のみ） → reports/。
-最初の2層はGit管理外。仮名化だけで公開可能とはみなさない。
-公開前に識別子・秘密情報・再識別リスクを確認する。
-詳細は [共通データ契約](docs/design/data-contract.md) と [開発規約](AGENTS.md) を参照。
+GitHubはソフトウェア・設計・一般設定・合成テストの正本。全実データと実データ由来の出力はGitHubへ保存しない。
+
+```text
+data/                     # 全体がGit管理外
+  private/
+    raw/
+    normalized/
+    ledger/
+    assessments/
+    metrics/
+  publication/
+    datasets/
+    reports/
+```
+
+既定のデータルートはリポジトリの data/。環境変数 NEPOMETEO_DATA_ROOT または呼出側の設定で外部の非Git領域を指定できる。公開候補は再識別リスクの検査・外部公開先への承認が必要で、Git追跡の許可にはならない。
+詳細は [設計索引](docs/design/README.md)、[共通データ契約](docs/design/data-contract.md)、[開発規約](AGENTS.md) を参照。
 
 ## 開発（Python 3.11以上）
 

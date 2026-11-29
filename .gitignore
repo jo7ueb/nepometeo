@@ -1,9 +1,6 @@
+/data/
 /raw/
-/data/anonymized/
-/data/published/*
-!/data/published/.gitkeep
-/reports/*
-!/reports/.gitkeep
+/reports/
 /.venv/
 __pycache__/
 *.py[cod]
