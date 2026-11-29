@@ -109,14 +109,29 @@ class OpenCodeTests(unittest.TestCase):
         self.acquire()
         self.assertEqual(before, self.db_path.read_bytes())
 
-    def test_two_sites_and_reacquisition(self):
-        a, first = self.acquire()
-        b, second = self.acquire("site-b")
-        c, third = self.acquire()
-        self.assertEqual((a["source_id"], b["source_id"]), ("site-a", "site-b"))
-        self.assertEqual(len({first, second, third}), 3)
-        self.assertNotEqual(a["acquisition_id"], c["acquisition_id"])
-        self.assertTrue((first / "manifest.json").exists())
+    def test_arbitrary_sites_and_reacquisition(self):
+        destinations = set()
+        for number in range(1, 101):
+            site = f"site-{number:03d}"
+            manifest, dest = self.acquire(site)
+            self.assertEqual(manifest["source_id"], site)
+            self.assertEqual(manifest["source_scope"], [site])
+            self.assertEqual(dest.parent.name, site)
+            record = json.loads((dest / "sessions.jsonl").read_text().splitlines()[0])
+            self.assertEqual(record["source_id"], site)
+            self.assertNotIn(dest, destinations)
+            destinations.add(dest)
+        self.assertEqual(len(destinations), 100)
+        _, another = self.acquire("site-001")
+        self.assertNotIn(another, destinations)
+        self.assertTrue(all((dest / "manifest.json").exists() for dest in destinations))
+
+    def test_invalid_site_id(self):
+        for site in ("", "../escape", "site-../escape", "site-", "site-A",
+                     "site-a/b", "site-" + "a" * 60, "actual-machine-name"):
+            with self.subTest(site=site), self.assertRaises(ValueError):
+                self.acquire(site)
+        self.assertFalse(self.paths.root.exists())
 
     def test_unsupported_schema_has_failed_manifest(self):
         with closing(sqlite3.connect(self.db_path)) as db:
