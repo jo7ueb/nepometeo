@@ -6,7 +6,7 @@ import os
 import re
 import subprocess
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from nepometeo.contract import Period, parse_utc, validate_manifest
@@ -89,6 +89,7 @@ class Collector:
         self.get = get
         self.rows = {name: {} for names in FILES.values() for name in names}
         self.reasons = {source: set() for source in FILES}
+        self.successes = {source: 0 for source in FILES}
 
     def object(self, path):
         obj = self.get(self.prefix + "/" + path)
@@ -115,10 +116,12 @@ class Collector:
     def attempt(self, source, operation):
         try:
             operation()
+            return True
         except AcquisitionError as exc:
             self.reasons[source].add(str(exc))
         except (KeyError, TypeError, ValueError, AttributeError):
             self.reasons[source].add("invalid_response")
+        return False
 
     def put(self, kind, key, row):
         if key is None or (isinstance(key, tuple) and None in key):
@@ -143,6 +146,7 @@ class Collector:
                 review = fields(item, "id state submitted_at commit_id")
                 review["author"] = login(item.get("user"))
                 row["reviews"].append(review)
+
         def files():
             row["files"] = []
             for item in self.pages(f"pulls/{number}/files"):
@@ -150,6 +154,7 @@ class Collector:
             # REST exposes at most 3000 PR files.
             if detail.get("changed_files", 0) > len(row["files"]):
                 raise AcquisitionError("partial_coverage")
+
         def checks():
             sha = row["head"]["sha"]
             if not sha:
@@ -238,7 +243,8 @@ class Collector:
             ("github", self.pulls), ("github", self.issues),
             ("github", self.commits), ("actions", self.runs),
         ):
-            self.attempt(source, operation)
+            if self.attempt(source, operation):
+                self.successes[source] += 1
         return self
 
     def save(self, paths, acquisition_id, collected_at):
@@ -253,9 +259,14 @@ class Collector:
             target.mkdir(parents=True, exist_ok=False)
             artifacts = []
             reasons = sorted(self.reasons[source])
-            # Preserve zero-record files on successful queries. If errors occur
-            # even with no records, report partial rather than a false zero.
-            for kind in kinds:
+            # Default retention is not evidence of actual repository retention.
+            # For older periods explicitly flag unverified historical coverage.
+            if source == "actions" and self.period.start < collected_at - timedelta(days=90):
+                reasons = sorted(set(reasons) | {"partial_coverage"})
+            failed = bool(reasons) and not self.successes[source] and not any(
+                self.rows[kind] for kind in kinds
+            )
+            for kind in (() if failed else kinds):
                 rows = list(self.rows[kind].values())
                 payload = b"".join(
                     (json.dumps(row, ensure_ascii=False) + "\n").encode("utf-8")
@@ -273,7 +284,7 @@ class Collector:
                 "source_scope": [self.alias], "source_version": None,
                 "period_start": utc(self.period.start), "period_end": utc(self.period.end),
                 "collected_at": utc(collected_at), "acquisition_id": acquisition_id,
-                "status": "partial" if reasons else "complete",
+                "status": "failed" if failed else ("partial" if reasons else "complete"),
                 "record_count": sum(a["record_count"] for a in artifacts),
                 "missing_reasons": reasons, "units": {}, "artifacts": artifacts,
             }
