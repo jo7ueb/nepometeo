@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 import sqlite3
 import sys
 from contextlib import closing
@@ -44,6 +45,7 @@ KINDS = {
     "file", "subtask", "agent", "snapshot", "patch", "retry", "compaction",
 }
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+SITE_ID = re.compile(r"site-[a-z0-9][a-z0-9_-]{0,58}")
 
 
 class UnsupportedSchema(ValueError):
@@ -197,7 +199,7 @@ def artifact(path, count):
 
 
 def acquire(paths, db_path, site, period, unit, *, duration_unit=None, cost_unit=None):
-    if site not in {"site-a", "site-b"}:
+    if not isinstance(site, str) or not SITE_ID.fullmatch(site):
         raise ValueError("invalid site")
     if unit not in {"seconds", "milliseconds"}:
         raise ValueError("explicit timestamp unit required")
@@ -268,7 +270,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", default="~/.local/share/opencode/opencode.db")
     parser.add_argument("--diagnose", action="store_true")
-    parser.add_argument("--site", choices=("site-a", "site-b"))
+    parser.add_argument("--site", help="stable pseudonymous ID, e.g. site-001")
     parser.add_argument("--start")
     parser.add_argument("--end")
     parser.add_argument("--timestamp-unit", choices=("seconds", "milliseconds"))
