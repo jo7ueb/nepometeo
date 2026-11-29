@@ -7,7 +7,7 @@
 | Issue | 必要観測・注意 |
 | --- | --- |
 | #3 FastMetal | 累積spendの両端snapshot、同一キー/通貨/単位、リセット・返金・利用履歴、価格適用日。開始値なしは期間実費を断定しない。認証情報を一切保存せず、必要フィールドのみ取得出力 |
-| #4 OpenCode | 2拠点のread-only SQLite診断と版判定。session/message/part等の必要項目、native ID、時刻、モデル・トークン・コスト・活動/ツール証拠。credential除外、data列の秘密に注意。区間横断・WAL・拠点重複・欠測。busy/idleは人間実働ではない |
+| #4 OpenCode | 対象収集元ごとのread-only SQLite診断と版判定。session/message/part等の必要項目、native ID、時刻、モデル・トークン・コスト・活動/ツール証拠。credential除外、data列の秘密に注意。区間横断・WAL・拠点重複・欠測。busy/idleは人間実働ではない |
 | #5 GitHub / Actions | repo複合ID、PR/Issue/commitの指標イベント時刻、差分文字数・種別、review・head/base SHA、必須check/status、run/attempt/job、revert・修正リンク。全ページ取得、再実行、キャンセル、並列job秒数。actor/eventだけで起因を確定しない |
 | #6 ChatGPT | 人間がexport依頼・保存。current_node→parentで可視経路を再構築、timestamp sort禁止。欠落・循環・分岐・多相parts・null時刻・未知content_typeを扱う。可視テキストとツール証拠を分離し、code存在だけで実行を断定しない。ターン単位、model/role/時刻/文字・推定トークン/添付・ツールの必要メタデータ。内部思考本文不要。個人情報や会話本文は非公開 |
 
@@ -45,6 +45,6 @@ JST週境界で評価。実費、資源等価費用、成果量、TEH、取得�
 
 ゼミ前ゲート: 合成データで1タスク・PR・OpenCode/ChatGPTイベント・CI jobs・費用snapshotのE2E、重複・欠測・跨週・不明帰属・秘密拒否の試験、make check/CI緑、取得コマンドと失敗時手順。#12単独では全パイプラインE2Eは未実装。合成成功を実データ受入としない。
 
-ゼミ後 #13: 人間が期間/対象repo・キー・2拠点とデータ管理を承認。FastMetal履歴/境界snapshot、2拠点read-only抽出、GitHub取得、ChatGPT export依頼/保存。export待ちでも他ソースの診断可。全4ソースの結果を成功/部分/失敗で記録し、取得可能な実データでM0受入。M1の初回レポートはローカルで確認。測定の人間負荷・実費を記録してM2以降の優先度を再評価する。
+ゼミ後 #13: 人間が期間/対象repo・キー・OpenCode収集元の集合とデータ管理を承認。FastMetal履歴/境界snapshot、各収集元のread-only抽出、GitHub取得、ChatGPT export依頼/保存。export待ちでも他ソースの診断可。全4ソースの結果を成功/部分/失敗で記録し、取得可能な実データでM0受入。M1の初回レポートはローカルで確認。測定の人間負荷・実費を記録してM2以降の優先度を再評価する。
 
 既存unittest/ruff/Makefileを用い、CIで実データ不要の再現性を確認。人間の承認なしにマージせず、変更・検証・未決事項をGitHubコメントへ記録する（実データを含めない）。
