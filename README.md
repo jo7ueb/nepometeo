@@ -6,7 +6,7 @@
 | データ源 | 主な観測 |
 | --- | --- |
 | FastMetal | 課金スナップショット・モデル別単価 |
-| OpenCode | セッション・メッセージ・実行活動（2拠点） |
+| OpenCode | セッション・メッセージ・実行活動（任意の収集元） |
 | GitHub | PR・Issue・コミット |
 | GitHub Actions | CI試行・ジョブ機械時間 |
 | ChatGPT export | 会話ターン・ツール利用の証拠 |
