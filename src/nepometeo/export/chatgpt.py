@@ -108,6 +108,8 @@ def parse_conversations(conversations, period):
         turn = 0
         exchange = None
         for node_id, node in chain:
+            if "message" not in node:
+                reasons.add("unsupported_schema")
             message = node.get("message")
             if message is None:
                 continue
@@ -163,11 +165,13 @@ def parse_conversations(conversations, period):
                     "has_code": code,
                     "has_execution": execution,
                     "recipient_tool": tool,
+                    "recipient_id": digest(recipient) if tool else None,
                 })
             if not visible or kind in PRIVATE_TYPES:
                 continue
-            texts = text_parts(content)
+            texts = text_parts(content) if not kind.startswith("tether_") else []
             chars = sum(len(part) for part in texts)
+            countable = kind != "unknown" and not kind.startswith("tether_")
             cjk = sum(len(CJK.findall(part)) for part in texts)
             sizes = [
                 a["size"] for a in attachments
@@ -175,9 +179,9 @@ def parse_conversations(conversations, period):
             ]
             rows.append({
                 **common,
-                "n_chars": chars if kind != "unknown" else None,
+                "n_chars": chars if countable else None,
                 "est_tokens": math.ceil(cjk + (chars - cjk) / 4)
-                if kind != "unknown" else None,
+                if countable else None,
                 "has_code": code,
                 "has_execution": execution,
                 "has_attachment": bool(attachments),
