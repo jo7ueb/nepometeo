@@ -57,7 +57,10 @@ def amount(value: object) -> str:
     if type(value) not in (int, Decimal):
         raise ValueError("invalid amount")
     number = Decimal(value)
-    if not number.is_finite() or number < 0 or abs(number.adjusted()) > 100:
+    if (
+        not number.is_finite() or number < 0
+        or abs(number.adjusted()) > 100 or abs(number.as_tuple().exponent) > 1000
+    ):
         raise ValueError("invalid amount")
     return format(number, "f")
 
@@ -143,15 +146,15 @@ def collect(
     parent = paths.directory("private/raw") / "fastmetal" / source_id
     if parent.resolve() != parent:
         raise ValueError("symbolic links not allowed")
+    key = os.environ.get("FASTMETAL_API_KEY") if fetch is None else None
+    if key and key in source_id:
+        raise ValueError("invalid local identifier")
     files = {}
     reasons = []
     try:
         if fetch is None:
-            key = os.environ.get("FASTMETAL_API_KEY")
             if not key:
                 raise CollectionError("missing_input")
-            if key in source_id:
-                raise ValueError("invalid local identifier")
             payload = fetch_key_info(key)
         else:
             payload = fetch()
@@ -190,6 +193,70 @@ def collect(
     return _write_batch(paths, manifest, files)
 
 
+def import_pricing(
+    paths: DataPaths, *, source_id: str, period: Period, pricing: dict,
+) -> Path:
+    """Save a manually verified price table, separate from spend observations."""
+    _code(source_id)
+    if set(pricing) != {"effective_at", "currency", "tokens_per_unit", "models"}:
+        raise ValueError("invalid pricing fields")
+    parse_utc(pricing["effective_at"])
+    currency = pricing["currency"]
+    if currency not in ("JPY", "USD"):
+        raise ValueError("unsupported currency")
+    unit = pricing["tokens_per_unit"]
+    if type(unit) is not int or unit <= 0:
+        raise ValueError("invalid price denominator")
+    models = pricing["models"]
+    if not isinstance(models, list) or not models:
+        raise ValueError("missing model prices")
+    records = []
+    seen = set()
+    for row in models:
+        if not isinstance(row, dict) or set(row) != {
+            "model", "input", "output", "cache_read", "cache_write",
+        }:
+            raise ValueError("invalid model price fields")
+        model = row["model"]
+        if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9_./:-]{1,128}", model):
+            raise ValueError("invalid model identifier")
+        if model in seen:
+            raise ValueError("duplicate model")
+        seen.add(model)
+        record = {"model": model}
+        for field in ("input", "output", "cache_read", "cache_write"):
+            value = row[field]
+            if value is None:
+                record[field] = None
+            else:
+                record[field] = amount(value)
+        records.append(record)
+    content = _json_bytes({
+        "effective_at": pricing["effective_at"],
+        "currency": currency,
+        "tokens_per_unit": unit,
+        "models": records,
+    })
+    manifest = {
+        "schema_version": 2,
+        "source": "fastmetal",
+        "source_id": source_id,
+        "period_start": utc_string(period.start),
+        "period_end": utc_string(period.end),
+        "collected_at": utc_string(datetime.now(UTC)),
+        "status": "partial",
+        "record_count": len(records),
+        "missing_reasons": ["partial_coverage"],
+        "units": {"price": currency, "tokens_per_unit": "tokens"},
+        "acquisition_id": uuid4().hex,
+        "source_scope": [source_id],
+        "source_version": None,
+        "artifacts": [_artifact("pricing.json", content, len(records))],
+    }
+    paths.initialize()
+    return _write_batch(paths, manifest, {"pricing.json": content})
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="FastMetal point-in-time snapshot")
     parser.add_argument("--repository-root", type=Path, required=True)
@@ -199,17 +266,23 @@ def main() -> int:
     parser.add_argument("--period-end", required=True)
     parser.add_argument("--currency", choices=("JPY", "USD"), required=True)
     parser.add_argument("--allow-live", action="store_true")
+    parser.add_argument("--pricing-file", type=Path)
     args = parser.parse_args()
     try:
-        batch = collect(
-            DataPaths.resolve(args.repository_root, override=args.data_root),
-            source_id=args.source_id,
-            period=Period(parse_utc(args.period_start), parse_utc(args.period_end)),
-            currency=args.currency,
-            allow_live=args.allow_live,
-        )
+        paths = DataPaths.resolve(args.repository_root, override=args.data_root)
+        period = Period(parse_utc(args.period_start), parse_utc(args.period_end))
+        if args.pricing_file:
+            pricing = json.loads(args.pricing_file.read_text(), parse_float=Decimal)
+            if not isinstance(pricing, dict) or pricing.get("currency") != args.currency:
+                raise ValueError("invalid pricing currency")
+            batch = import_pricing(paths, source_id=args.source_id, period=period, pricing=pricing)
+        else:
+            batch = collect(
+                paths, source_id=args.source_id, period=period,
+                currency=args.currency, allow_live=args.allow_live,
+            )
         status = json.loads((batch / "manifest.json").read_text())["status"]
-    except (ValueError, OSError):
+    except (ValueError, OSError, InvalidOperation, TypeError):
         print("FastMetal collection failed: configuration or storage error")
         return 1
     print("FastMetal collection: " + status)
