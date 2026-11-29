@@ -19,7 +19,9 @@ REASON_CODES = {
     "unknown", "scope_mismatch", "missing_boundary", "rate_limited", "interrupted",
 }
 UNIT_CODES = {"count", "seconds", "milliseconds", "tokens", "characters", "bytes", "JPY", "USD"}
-UTC_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z")
+UTC_PATTERN = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z"
+)
 ARTIFACT_NAME = re.compile(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*")
 DIGEST_PATTERN = re.compile(r"[0-9a-f]{64}")
 
